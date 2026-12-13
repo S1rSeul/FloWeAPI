@@ -1,5 +1,6 @@
 package com.floweapp.flowe_api.question.service;
 
+import com.floweapp.flowe_api.common.dto.PageResponseDto;
 import com.floweapp.flowe_api.couple.entity.Couple;
 import com.floweapp.flowe_api.couple.exception.CoupleNotActiveException;
 import com.floweapp.flowe_api.couple.exception.CoupleNotFoundException;
@@ -14,11 +15,18 @@ import com.floweapp.flowe_api.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -105,6 +113,42 @@ public class QuestionService {
                 .orElseThrow(() -> new IllegalStateException("Вопрос не найден"));
 
         return mapToDto(dq, question, couple, currentUser.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponseDto<DailyQuestionResponseDto> getHistory(User currentUser, int page, int size) {
+        Couple couple = getActiveCoupleOrThrow(currentUser.getId());
+
+        int pageSize = Math.min(size, 50);
+        Pageable pageable = PageRequest.of(page, pageSize);
+
+        Page<CoupleDailyQuestion> historyPage = dailyQuestionRepository
+                .findByCoupleIdAndUser1AnswerIsNotNullAndUser2AnswerIsNotNullOrderByAssignedDateDesc(
+                        couple.getId(), pageable
+                );
+
+        List<UUID> questionIds = historyPage.getContent().stream()
+                .map(CoupleDailyQuestion::getQuestionId)
+                .toList();
+
+        Map<UUID, Question> questionsMap = questionRepository.findAllById(questionIds).stream()
+                .collect(Collectors.toMap(Question::getId, Function.identity()));
+
+        List<DailyQuestionResponseDto> items = historyPage.getContent().stream()
+                .map(dq -> {
+                    Question q = questionsMap.get(dq.getQuestionId());
+                    return mapToDto(dq, q, couple, currentUser.getId());
+                })
+                .toList();
+
+        return new PageResponseDto<>(
+                items,
+                historyPage.getNumber(),
+                historyPage.getSize(),
+                historyPage.getTotalElements(),
+                historyPage.getTotalPages(),
+                historyPage.hasNext()
+        );
     }
 
     private DailyQuestionResponseDto mapToDto(CoupleDailyQuestion dq, Question q, Couple couple, UUID currentUserId) {
