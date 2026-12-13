@@ -4,6 +4,7 @@ import com.floweapp.flowe_api.couple.entity.Couple;
 import com.floweapp.flowe_api.couple.exception.CoupleNotActiveException;
 import com.floweapp.flowe_api.couple.exception.CoupleNotFoundException;
 import com.floweapp.flowe_api.couple.repository.CoupleRepository;
+import com.floweapp.flowe_api.question.dto.AnswerQuestionRequestDto;
 import com.floweapp.flowe_api.question.dto.DailyQuestionResponseDto;
 import com.floweapp.flowe_api.question.entity.CoupleDailyQuestion;
 import com.floweapp.flowe_api.question.entity.Question;
@@ -67,6 +68,43 @@ public class QuestionService {
                 .build();
 
         return dailyQuestionRepository.saveAndFlush(newDailyQuestion);
+    }
+
+    @Transactional
+    public DailyQuestionResponseDto answerTodayQuestion(User currentUser, AnswerQuestionRequestDto request) {
+        Couple couple = getActiveCoupleOrThrow(currentUser.getId());
+        OffsetDateTime today = OffsetDateTime.now();
+
+        CoupleDailyQuestion dq = dailyQuestionRepository
+                .findByCoupleIdAndAssignedDate(couple.getId(), today)
+                .orElseThrow(() -> new IllegalStateException("Нет вопроса на сегодня"));
+
+        boolean isUser1 = couple.getUser1Id().equals(currentUser.getId());
+
+        if (isUser1 && dq.getUser1Answer() != null) {
+            throw new IllegalArgumentException("Вы уже ответили на сегоднящний вопрос");
+        }
+        if (!isUser1 && dq.getUser2Answer() != null) {
+            throw new IllegalArgumentException("Вы уже ответили на сегоднящний вопрос");
+        }
+
+        String answerText = request.answer().trim();
+        OffsetDateTime now = OffsetDateTime.now();
+
+        if (isUser1) {
+            dq.setUser1Answer(answerText);
+            dq.setUser1AnsweredAt(now);
+        } else {
+            dq.setUser2Answer(answerText);
+            dq.setUser2AnsweredAt(now);
+        }
+
+        dailyQuestionRepository.save(dq);
+
+        Question question = questionRepository.findById(dq.getQuestionId())
+                .orElseThrow(() -> new IllegalStateException("Вопрос не найден"));
+
+        return mapToDto(dq, question, couple, currentUser.getId());
     }
 
     private DailyQuestionResponseDto mapToDto(CoupleDailyQuestion dq, Question q, Couple couple, UUID currentUserId) {
