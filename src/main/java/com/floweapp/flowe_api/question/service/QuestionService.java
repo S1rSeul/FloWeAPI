@@ -1,0 +1,101 @@
+package com.floweapp.flowe_api.question.service;
+
+import com.floweapp.flowe_api.couple.entity.Couple;
+import com.floweapp.flowe_api.couple.exception.CoupleNotActiveException;
+import com.floweapp.flowe_api.couple.exception.CoupleNotFoundException;
+import com.floweapp.flowe_api.couple.repository.CoupleRepository;
+import com.floweapp.flowe_api.question.dto.DailyQuestionResponseDto;
+import com.floweapp.flowe_api.question.entity.CoupleDailyQuestion;
+import com.floweapp.flowe_api.question.entity.Question;
+import com.floweapp.flowe_api.question.repository.CoupleDailyQuestionRepository;
+import com.floweapp.flowe_api.question.repository.QuestionRepository;
+import com.floweapp.flowe_api.user.entity.User;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class QuestionService {
+
+    private final QuestionRepository questionRepository;
+    private final CoupleDailyQuestionRepository dailyQuestionRepository;
+    private final CoupleRepository coupleRepository;
+
+    // метод НЕ @Transactional, чтобы мы могли поймать ошибку БД и сделать новый запрос
+    public DailyQuestionResponseDto getTodayQuestion(User currentUser) {
+        Couple couple = getActiveCoupleOrThrow(currentUser.getId());
+        OffsetDateTime today = OffsetDateTime.now();
+
+        CoupleDailyQuestion dailyQuestion = dailyQuestionRepository
+                .findByCoupleIdAndAssignedDate(couple.getId(), today)
+                .orElse(null);
+
+        if (dailyQuestion == null) {
+            try {
+                dailyQuestion = createTodayQuestion(couple.getId(), today);
+            } catch (DataIntegrityViolationException e) {
+                log.info("Предотвращено состояние гонки: вопрос для пары {} уже создан", couple.getId());
+                dailyQuestion = dailyQuestionRepository
+                        .findByCoupleIdAndAssignedDate(couple.getId(), today)
+                        .orElseThrow(() -> new IllegalStateException("Ошибка получения существующего вопроса"));
+            }
+        }
+
+        Question question = questionRepository.findById(dailyQuestion.getQuestionId())
+                .orElseThrow(() -> new IllegalStateException("Вопрос не найден"));
+
+        return mapToDto(dailyQuestion, question, couple, currentUser.getId());
+    }
+
+    @Transactional
+    protected CoupleDailyQuestion createTodayQuestion(UUID coupleId, OffsetDateTime today) {
+        Question randomQuestion = questionRepository.findRandomUnusedQuestion(coupleId)
+                .orElseGet(() -> questionRepository.findRandomQuestion()
+                        .orElseThrow(() -> new IllegalStateException("В БД нет доступных вопросов")));
+
+        CoupleDailyQuestion newDailyQuestion = CoupleDailyQuestion.builder()
+                .coupleId(coupleId)
+                .questionId(randomQuestion.getId())
+                .assignedDate(today)
+                .build();
+
+        return dailyQuestionRepository.saveAndFlush(newDailyQuestion);
+    }
+
+    private DailyQuestionResponseDto mapToDto(CoupleDailyQuestion dq, Question q, Couple couple, UUID currentUserId) {
+        boolean isUser1 = couple.getUser1Id().equals(currentUserId);
+
+        String myAnswer = isUser1 ? dq.getUser1Answer() : dq.getUser2Answer();
+        String partnerAnswerRaw = isUser1 ? dq.getUser2Answer() : dq.getUser1Answer();
+        boolean isPartnerAnswered = partnerAnswerRaw != null;
+
+        String partnerAnswer = (myAnswer != null && isPartnerAnswered) ? partnerAnswerRaw : null;
+
+        return new DailyQuestionResponseDto(
+                dq.getId(),
+                q.getId(),
+                q.getText(),
+                q.getCategory(),
+                dq.getAssignedDate(),
+                myAnswer,
+                isPartnerAnswered,
+                partnerAnswer
+        );
+    }
+
+    private Couple getActiveCoupleOrThrow(UUID userId) {
+        Couple couple = coupleRepository.findByUserId(userId)
+                .orElseThrow(CoupleNotFoundException::new);
+        if (!couple.isActive()) {
+            throw new CoupleNotActiveException();
+        }
+        return couple;
+    }
+}
