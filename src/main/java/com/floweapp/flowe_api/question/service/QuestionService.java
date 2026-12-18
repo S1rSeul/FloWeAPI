@@ -21,7 +21,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,7 +42,7 @@ public class QuestionService {
     // метод НЕ @Transactional, чтобы мы могли поймать ошибку БД и сделать новый запрос
     public DailyQuestionResponseDto getTodayQuestion(User currentUser) {
         Couple couple = getActiveCoupleOrThrow(currentUser.getId());
-        OffsetDateTime today = OffsetDateTime.now();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
         CoupleDailyQuestion dailyQuestion = dailyQuestionRepository
                 .findByCoupleIdAndAssignedDate(couple.getId(), today)
@@ -64,7 +66,7 @@ public class QuestionService {
     }
 
     @Transactional
-    protected CoupleDailyQuestion createTodayQuestion(UUID coupleId, OffsetDateTime today) {
+    protected CoupleDailyQuestion createTodayQuestion(UUID coupleId, LocalDate today) {
         Question randomQuestion = questionRepository.findRandomUnusedQuestion(coupleId)
                 .orElseGet(() -> questionRepository.findRandomQuestion()
                         .orElseThrow(() -> new IllegalStateException("В БД нет доступных вопросов")));
@@ -81,7 +83,7 @@ public class QuestionService {
     @Transactional
     public DailyQuestionResponseDto answerTodayQuestion(User currentUser, AnswerQuestionRequestDto request) {
         Couple couple = getActiveCoupleOrThrow(currentUser.getId());
-        OffsetDateTime today = OffsetDateTime.now();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
         CoupleDailyQuestion dq = dailyQuestionRepository
                 .findByCoupleIdAndAssignedDate(couple.getId(), today)
@@ -90,10 +92,10 @@ public class QuestionService {
         boolean isUser1 = couple.getUser1Id().equals(currentUser.getId());
 
         if (isUser1 && dq.getUser1Answer() != null) {
-            throw new IllegalArgumentException("Вы уже ответили на сегоднящний вопрос");
+            throw new IllegalArgumentException("Вы уже ответили на сегодняшний вопрос");
         }
         if (!isUser1 && dq.getUser2Answer() != null) {
-            throw new IllegalArgumentException("Вы уже ответили на сегоднящний вопрос");
+            throw new IllegalArgumentException("Вы уже ответили на сегодняшний вопрос");
         }
 
         String answerText = request.answer().trim();

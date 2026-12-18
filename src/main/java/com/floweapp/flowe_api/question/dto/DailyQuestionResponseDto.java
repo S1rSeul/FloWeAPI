@@ -1,6 +1,6 @@
 package com.floweapp.flowe_api.question.dto;
 
-import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record DailyQuestionResponseDto(
@@ -8,7 +8,7 @@ public record DailyQuestionResponseDto(
         UUID questionId,
         String text,
         String category,
-        OffsetDateTime assignedDate,
+        LocalDate assignedDate,
 
         String myAnswer,
         boolean isPartnerAnswered,
