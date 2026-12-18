@@ -3,6 +3,7 @@ package com.floweapp.flowe_api.question.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -26,7 +27,7 @@ public class CoupleDailyQuestion {
     private UUID questionId;
 
     @Column(name = "assigned_date", nullable = false)
-    private OffsetDateTime assignedDate;
+    private LocalDate assignedDate;
 
     @Column(name = "user1_answer", columnDefinition = "TEXT")
     private String user1Answer;
