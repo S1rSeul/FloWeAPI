@@ -2,7 +2,7 @@ CREATE TABLE couple_daily_questions (
     id                 UUID PRIMARY KEY      DEFAULT gen_random_uuid(),
     couple_id          UUID         NOT NULL REFERENCES couples (id) ON DELETE CASCADE,
     question_id        UUID         NOT NULL REFERENCES questions (id) ON DELETE RESTRICT,
-    assigned_date      DATE         NOT NULL,
+    assigned_date      TIMESTAMPTZ         NOT NULL,
 
     user1_answer       TEXT,
     user2_answer       TEXT,
